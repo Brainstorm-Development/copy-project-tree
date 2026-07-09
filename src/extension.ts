@@ -1,12 +1,17 @@
 import * as vscode from 'vscode';
 import { copyProjectTree, copyFolderTree } from './commands';
 
-export function activate(context: vscode.ExtensionContext) {
-    console.log('Extension "Copy Project Tree" is activated!');
+const commandHandlers = [
+    ['copyProjectTree.copyProjectTree', copyProjectTree],
+    ['copyProjectTree.copyFolderTree', copyFolderTree],
+    // Keep the original command IDs working for existing keybindings and integrations.
+    ['extension.copyProjectTree', copyProjectTree],
+    ['extension.copyFolderTree', copyFolderTree]
+] as const;
 
+export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(
-        vscode.commands.registerCommand('extension.copyProjectTree', copyProjectTree),
-        vscode.commands.registerCommand('extension.copyFolderTree', copyFolderTree)
+        ...commandHandlers.map(([command, handler]) => vscode.commands.registerCommand(command, handler))
     );
 }
 

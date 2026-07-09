@@ -8,7 +8,7 @@
   },
   "description": "Copy clean project and folder tree structures to your clipboard or a file.",
   "icon": "icon.webp",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "license": "MIT",
   "homepage": "https://github.com/Brainstorm-Development/copy-project-tree#readme",
   "bugs": {
@@ -17,6 +17,15 @@
   "engines": {
     "vscode": "^1.96.0"
   },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": {
+      "supported": true,
+      "description": "Tree generation uses the VS Code filesystem API for supported workspace providers."
+    }
+  },
   "categories": [
     "Other"
   ],
@@ -24,7 +33,9 @@
     "tree",
     "project tree",
     "folder tree",
+    "directory tree",
     "clipboard",
+    "gitignore",
     "markdown",
     "json"
   ],
@@ -33,6 +44,8 @@
     "theme": "dark"
   },
   "activationEvents": [
+    "onCommand:copyProjectTree.copyProjectTree",
+    "onCommand:copyProjectTree.copyFolderTree",
     "onCommand:extension.copyProjectTree",
     "onCommand:extension.copyFolderTree"
   ],
@@ -40,23 +53,25 @@
   "contributes": {
     "commands": [
       {
-        "command": "extension.copyProjectTree",
-        "title": "Copy Project Tree Structure"
+        "command": "copyProjectTree.copyProjectTree",
+        "title": "Copy Project Tree Structure",
+        "category": "Copy Project Tree"
       },
       {
-        "command": "extension.copyFolderTree",
-        "title": "Copy Folder Tree Structure"
+        "command": "copyProjectTree.copyFolderTree",
+        "title": "Copy Folder Tree Structure",
+        "category": "Copy Project Tree"
       }
     ],
     "menus": {
       "explorer/context": [
         {
-          "command": "extension.copyProjectTree",
+          "command": "copyProjectTree.copyProjectTree",
           "when": "explorerViewletFocus && resourceUri == null",
           "group": "navigation"
         },
         {
-          "command": "extension.copyFolderTree",
+          "command": "copyProjectTree.copyFolderTree",
           "when": "explorerResourceIsFolder",
           "group": "navigation"
         }
@@ -66,6 +81,11 @@
       "type": "object",
       "title": "Copy Project Tree Configuration",
       "properties": {
+        "copyProjectTree.useDefaultExclusions": {
+          "type": "boolean",
+          "default": true,
+          "description": "Exclude common dependency, build, cache, and IDE entries. Disable this to use only your custom exclusions and .gitignore rules."
+        },
         "copyProjectTree.excludedFolders": {
           "type": "array",
           "items": {
@@ -80,12 +100,24 @@
             "type": "string"
           },
           "default": [],
-          "description": "Glob-like patterns to exclude from the tree. Use * for one path segment and ** for nested paths, for example docs/** or *.log."
+          "description": "Additional gitignore-style patterns to exclude from the tree, for example docs/ or **/*.log. Negated patterns beginning with ! are supported."
+        },
+        "copyProjectTree.respectGitignore": {
+          "type": "boolean",
+          "default": true,
+          "description": "Apply rules from the selected project's root .gitignore file."
         },
         "copyProjectTree.maxDepth": {
           "type": "number",
+          "minimum": -1,
           "default": -1,
           "description": "Maximum depth for the tree structure. Use -1 for no limit."
+        },
+        "copyProjectTree.maxEntries": {
+          "type": "number",
+          "minimum": -1,
+          "default": 100000,
+          "description": "Maximum number of included files and folders. Use -1 for no limit. This protects VS Code from unexpectedly large clipboard output."
         },
         "copyProjectTree.includeHidden": {
           "type": "boolean",
@@ -134,7 +166,7 @@
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
-    "lint": "eslint src",
+    "lint": "eslint src --max-warnings 0",
     "test": "node --test out/test/**/*.test.js",
     "package": "vsce package",
     "publish:marketplace": "vsce publish"
@@ -147,5 +179,8 @@
     "@vscode/vsce": "^3.9.2",
     "eslint": "^9.39.4",
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "ignore": "^7.0.5"
   }
 }

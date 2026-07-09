@@ -6,13 +6,26 @@ Marketplace URL:
 
 https://marketplace.visualstudio.com/items?itemName=BrainstormDevelopment.copy-project-tree
 
-## 2.0.0 Checklist
+## 2.1.0 Release Highlights
 
-1. Confirm the version in `package.json` is `2.0.0`.
+Version 2.1 makes tree generation safer and more dependable without adding friction to the existing one-click workflow:
+
+- **Responsive on large projects:** traversal is asynchronous, reports progress, and can be cancelled at any time.
+- **Project-aware exclusions:** the selected project's root `.gitignore` works automatically alongside custom gitignore-style patterns and negations.
+- **User-controlled defaults:** built-in exclusions can now be disabled when a complete tree is required.
+- **Safer clipboard output:** a configurable 100,000-entry limit prevents accidental generation of unexpectedly large trees.
+- **Consistent results:** case, accents, and numeric filenames now have a deterministic tie-breaker across filesystem orderings.
+- **Broader workspace support:** URI-based reads and writes support local, remote, and virtual VS Code filesystems.
+- **Backward compatible commands:** new extension-specific command IDs avoid collisions while the original IDs continue to support existing keybindings.
+- **Stronger regression protection:** the generator suite now covers ignore behavior, limits, progress, cancellation, adapters, and difficult sorting cases.
+
+## 2.1.0 Checklist
+
+1. Confirm the version in `package.json` and `package-lock.json` is `2.1.0`.
 2. Run the validation suite:
 
    ```sh
-   npm install
+   npm ci
    npm test
    npm audit
    ```
@@ -35,12 +48,12 @@ https://marketplace.visualstudio.com/items?itemName=BrainstormDevelopment.copy-p
 8. Create the GitHub release:
 
    ```sh
-   git tag v2.0.0
+   git tag v2.1.0
    git push origin master
-   git push origin v2.0.0
+   git push origin v2.1.0
    ```
 
-9. Draft a GitHub release named `v2.0.0`, paste the `CHANGELOG.md` notes, and attach the generated VSIX if you want a downloadable artifact.
+9. Draft a GitHub release named `v2.1.0`, paste the `CHANGELOG.md` notes, and attach the generated VSIX if you want a downloadable artifact.
 
 ## Marketplace Notes
 
@@ -53,7 +66,7 @@ https://marketplace.visualstudio.com/items?itemName=BrainstormDevelopment.copy-p
   ```
 
 - For automated publishing, prefer Microsoft Entra ID based authentication rather than long-lived PATs.
-- Do not run `vsce publish major` for this release because `package.json` is already set to `2.0.0`; that command would increment the version again.
+- Publish the version already recorded in `package.json`; do not use a `vsce publish` increment flag after the version has been prepared.
 
 ## GitHub Polish
 

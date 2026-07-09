@@ -1,11 +1,12 @@
-import * as vscode from 'vscode';
-import * as fs from 'fs';
 import * as path from 'path';
+import * as vscode from 'vscode';
 import {
     defaultExcludeFolders,
-    generateTreeStructure,
+    generateTreeStructureForLocation,
     OutputFormat,
     SortOrder,
+    TreeFileSystem,
+    TreeGenerationCancelledError,
     TreeOptions
 } from './treeGenerator';
 
@@ -18,6 +19,22 @@ interface ExtensionSettings {
 const OUTPUT_FORMATS: OutputFormat[] = ['plain', 'markdown', 'json'];
 const SORT_ORDERS: SortOrder[] = ['foldersFirst', 'alphabetical'];
 
+const vscodeFileSystem: TreeFileSystem<vscode.Uri> = {
+    async readDirectory(location) {
+        const entries = await vscode.workspace.fs.readDirectory(location);
+
+        return entries.map(([name, type]) => ({
+            name,
+            type: type & vscode.FileType.Directory ? 'directory' : 'file'
+        }));
+    },
+    async readFile(location) {
+        return vscode.workspace.fs.readFile(location);
+    },
+    joinPath: (location, name) => vscode.Uri.joinPath(location, name),
+    displayPath: formatUri
+};
+
 export async function copyProjectTree() {
     const workspaceFolder = await pickWorkspaceFolder();
 
@@ -25,7 +42,12 @@ export async function copyProjectTree() {
         return;
     }
 
-    await copyTreeForPath(workspaceFolder.uri.fsPath, 'project_tree', workspaceFolder.uri.fsPath);
+    await copyTreeForUri(
+        workspaceFolder.uri,
+        workspaceFolder.name,
+        'project_tree',
+        workspaceFolder.uri
+    );
 }
 
 export async function copyFolderTree(resourceUri?: vscode.Uri) {
@@ -35,12 +57,10 @@ export async function copyFolderTree(resourceUri?: vscode.Uri) {
         return;
     }
 
-    const folderPath = folderUri.fsPath;
-
     try {
-        const stat = await fs.promises.stat(folderPath);
+        const stat = await vscode.workspace.fs.stat(folderUri);
 
-        if (!stat.isDirectory()) {
+        if (!(stat.type & vscode.FileType.Directory)) {
             void vscode.window.showErrorMessage('Select a folder to copy its tree structure.');
             return;
         }
@@ -49,16 +69,54 @@ export async function copyFolderTree(resourceUri?: vscode.Uri) {
         return;
     }
 
-    await copyTreeForPath(folderPath, `${path.basename(folderPath)}_tree`, folderPath);
+    const folderName = getUriName(folderUri);
+    await copyTreeForUri(
+        folderUri,
+        folderName,
+        `${sanitizeFileBaseName(folderName)}_tree`,
+        folderUri
+    );
 }
 
-async function copyTreeForPath(rootPath: string, fileBaseName: string, defaultSaveFolder: string) {
+async function copyTreeForUri(
+    rootUri: vscode.Uri,
+    rootName: string,
+    fileBaseName: string,
+    defaultSaveFolder: vscode.Uri
+) {
     try {
         const settings = getExtensionSettings();
-        const treeStructure = generateTreeStructure(rootPath, settings.treeOptions, settings.outputFormat);
+        const treeStructure = await vscode.window.withProgress(
+            {
+                location: vscode.ProgressLocation.Notification,
+                title: `Generating tree for ${rootName}`,
+                cancellable: true
+            },
+            async (progress, cancellationToken) => generateTreeStructureForLocation(
+                rootUri,
+                rootName,
+                vscodeFileSystem,
+                settings.treeOptions,
+                settings.outputFormat,
+                {
+                    isCancellationRequested: () => cancellationToken.isCancellationRequested,
+                    onProgress: ({ entriesScanned, currentPath }) => {
+                        const location = currentPath ? ` · ${currentPath}` : '';
+                        progress.report({
+                            message: `${entriesScanned.toLocaleString()} entries${location}`
+                        });
+                    }
+                }
+            )
+        );
 
         await writeTreeStructure(treeStructure, fileBaseName, defaultSaveFolder, settings);
     } catch (error) {
+        if (error instanceof TreeGenerationCancelledError) {
+            void vscode.window.showInformationMessage('Tree generation cancelled.');
+            return;
+        }
+
         void vscode.window.showErrorMessage(`Unable to copy tree structure: ${getErrorMessage(error)}`);
     }
 }
@@ -78,9 +136,11 @@ function getExtensionSettings(): ExtensionSettings {
             excludedNames: getExclusionList(configuration),
             excludedPatterns: configuration.get<string[]>('excludedPatterns') ?? [],
             maxDepth: configuration.get<number>('maxDepth') ?? -1,
+            maxEntries: configuration.get<number>('maxEntries') ?? 100_000,
             includeHidden: configuration.get<boolean>('includeHidden') ?? false,
             includeFiles: configuration.get<boolean>('includeFiles') ?? true,
             includeRoot: configuration.get<boolean>('includeRoot') ?? false,
+            respectGitignore: configuration.get<boolean>('respectGitignore') ?? true,
             sortOrder: getAllowedValue(
                 configuration.get<string>('sortOrder'),
                 SORT_ORDERS,
@@ -92,22 +152,26 @@ function getExtensionSettings(): ExtensionSettings {
 
 function getExclusionList(configuration: vscode.WorkspaceConfiguration): string[] {
     const userExcludedFolders = configuration.get<string[]>('excludedFolders') ?? [];
+    const useDefaultExclusions = configuration.get<boolean>('useDefaultExclusions') ?? true;
+    const exclusions = useDefaultExclusions
+        ? [...defaultExcludeFolders, ...userExcludedFolders]
+        : userExcludedFolders;
 
-    return [...new Set([...defaultExcludeFolders, ...userExcludedFolders])];
+    return [...new Set(exclusions)];
 }
 
 async function writeTreeStructure(
     treeStructure: string,
     fileBaseName: string,
-    defaultSaveFolder: string,
+    defaultSaveFolder: vscode.Uri,
     settings: ExtensionSettings
 ) {
     if (settings.copyToFile) {
         const uri = await vscode.window.showSaveDialog({
-            defaultUri: vscode.Uri.file(path.join(
+            defaultUri: vscode.Uri.joinPath(
                 defaultSaveFolder,
                 `${fileBaseName}.${getFileExtension(settings.outputFormat)}`
-            )),
+            ),
             filters: getFileFilters(settings.outputFormat)
         });
 
@@ -115,8 +179,8 @@ async function writeTreeStructure(
             return;
         }
 
-        await fs.promises.writeFile(uri.fsPath, treeStructure, 'utf8');
-        void vscode.window.showInformationMessage(`Tree structure saved to ${uri.fsPath}`);
+        await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(treeStructure));
+        void vscode.window.showInformationMessage(`Tree structure saved to ${formatUri(uri)}`);
         return;
     }
 
@@ -139,7 +203,7 @@ async function pickWorkspaceFolder(): Promise<vscode.WorkspaceFolder | undefined
     const selection = await vscode.window.showQuickPick(
         workspaceFolders.map(workspaceFolder => ({
             label: workspaceFolder.name,
-            description: workspaceFolder.uri.fsPath,
+            description: formatUri(workspaceFolder.uri),
             workspaceFolder
         })),
         { placeHolder: 'Select workspace folder to copy' }
@@ -159,6 +223,19 @@ async function pickFolderUri(): Promise<vscode.Uri | undefined> {
     });
 
     return folderUris?.[0];
+}
+
+function getUriName(uri: vscode.Uri): string {
+    const normalizedPath = uri.path.replace(/\/+$/, '');
+    return path.posix.basename(normalizedPath) || uri.authority || 'root';
+}
+
+function sanitizeFileBaseName(value: string): string {
+    return value.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_');
+}
+
+function formatUri(uri: vscode.Uri): string {
+    return uri.scheme === 'file' ? uri.fsPath : uri.toString(true);
 }
 
 function getFileExtension(outputFormat: OutputFormat): string {

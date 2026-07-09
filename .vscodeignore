@@ -2,7 +2,9 @@
 .vscode-test/**
 .github/**
 coverage/**
-node_modules/**
+node_modules/ignore/README.md
+node_modules/ignore/index.d.ts
+node_modules/ignore/legacy.js
 out/test/**
 src/**
 .gitignore

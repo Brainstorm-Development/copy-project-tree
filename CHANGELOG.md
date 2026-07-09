@@ -1,5 +1,27 @@
 # Changelog
 
+## [2.1.0] - 2026-07-10
+### Added
+- Added asynchronous tree traversal with a cancellable VS Code progress notification.
+- Added root `.gitignore` support, enabled by default, with gitignore-style custom patterns and negations.
+- Added `useDefaultExclusions` so projects can opt out of the built-in exclusion list.
+- Added a configurable `maxEntries` safety limit, defaulting to 100,000 included entries.
+- Added URI-based filesystem support for local, remote, and virtual VS Code workspaces.
+- Added coverage for case and accent sorting, numeric names, ignore rules, limits, progress, cancellation, and filesystem adapters.
+
+### Changed
+- Changed filesystem access to use asynchronous adapters and cooperative event-loop yielding instead of blocking recursive reads.
+- Changed custom exclusion patterns to use established gitignore matching semantics.
+- Changed command IDs to the extension-specific `copyProjectTree.*` namespace while retaining the original IDs as compatibility aliases.
+- Changed saved-file writes to use the VS Code filesystem API so non-local destinations are supported.
+- Expanded the test suite from 5 to 11 focused generator tests.
+
+### Fixed
+- Fixed root-level files not matching patterns such as `**/*.log`.
+- Fixed `docs/**`-style exclusions leaving an unwanted empty directory in generated output.
+- Fixed nondeterministic ordering when different names compare equally by case, accents, or numeric value.
+- Fixed empty root names for filesystem-root workspaces by using the workspace or URI display name.
+
 ## [2.0.1] - 2026-06-29
 ### Changed
 - Refreshed the Marketplace icon with a simpler project-tree mark that keeps the original green palette.
@@ -41,4 +63,3 @@
   - Customizable exclusion list.
   - Output formats (plain, markdown, JSON).
   - Copy to clipboard or save to file.
-
