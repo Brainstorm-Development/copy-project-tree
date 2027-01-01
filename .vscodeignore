@@ -17,3 +17,4 @@ vsc-extension-quickstart.md
 **/.vscode-test.*
 scripts/**
 *.vsix
+icon.webp

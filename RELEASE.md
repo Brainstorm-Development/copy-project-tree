@@ -11,7 +11,7 @@ https://marketplace.visualstudio.com/items?itemName=BrainstormDevelopment.copy-p
 Use Node.js 22 or newer. Confirm the same version appears in both package files and the changelog. Keep the extension ID unchanged.
 
 1. Run `npm ci`, `npm test`, `npm run test:host` and `npm audit`. The host check needs the VS Code CLI or a path to the executable in `VSCODE_BIN`.
-2. Run `npm run package` and review the VSIX contents. Keep only the runtime, manifest, icon, license and documentation.
+2. Run `npm run package` and review the VSIX contents. Keep only the runtime, manifest, PNG icon, license and documentation. Confirm the icon path in both manifests points to the packaged PNG.
 3. In a clean VS Code profile, test the project and folder commands, cancellation, clipboard and file output, and Restricted Mode. Check nested ignore rules and confirm linked folders and credential names stay out of exports.
 4. Verify CI, get release approval and publish the selected build once. Use `npx vsce publish --packagePath copy-project-tree-VERSION.vsix` with the approved version.
 5. Verify the Marketplace version and listing. Tag the matching commit and attach the VSIX and changelog to the GitHub release.

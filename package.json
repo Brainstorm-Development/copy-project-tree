@@ -7,7 +7,7 @@
     "url": "https://github.com/Brainstorm-Development/copy-project-tree"
   },
   "description": "Copy clean project and folder tree structures to your clipboard or a file.",
-  "icon": "icon.webp",
+  "icon": "icon.png",
   "version": "2.2.0",
   "license": "MIT",
   "homepage": "https://github.com/Brainstorm-Development/copy-project-tree#readme",
