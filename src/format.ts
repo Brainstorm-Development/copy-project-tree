@@ -55,7 +55,21 @@ function writeJson(node: TreeNode, indent: string, append: Append) {
     append(`\n${indent}}`);
 }
 
-export function formatTree(root: TreeNode, format: OutputFormat, includeRoot: boolean, limit = DEFAULT_MAX_OUTPUT_BYTES): string {
+function writeMermaid(roots: TreeNode[], append: Append) {
+    append('flowchart TD\n');
+    let index = 0;
+    function visit(node: TreeNode, parent?: string) {
+        const id = 'n' + index++;
+        // Identifiers are generated. Encode syntax and HTML as Mermaid numeric entities.
+        const name = label(node, false).replace(/[^\p{L}\p{N} ._/-]/gu, char => `#${char.codePointAt(0)};`);
+        const shape = node.type === 'directory' ? `("${name}")` : `["${name}"]`;
+        append(`  ${parent ? parent + ' --> ' : ''}${id}${shape}\n`);
+        node.children?.forEach(child => visit(child, id));
+    }
+    roots.forEach(root => visit(root));
+}
+
+export function formatTrees(roots: TreeNode[], format: OutputFormat, includeRoot: boolean, limit = DEFAULT_MAX_OUTPUT_BYTES): string {
     const chunks: string[] = [];
     let bytes = 0;
     const append = (text: string) => {
@@ -66,16 +80,32 @@ export function formatTree(root: TreeNode, format: OutputFormat, includeRoot: bo
         chunks.push(text);
     };
 
-    if (format === 'json') {
-        writeJson(root, '', append);
-        append('\n');
-    } else if (format === 'markdown') {
-        writeList(includeRoot ? [root] : root.children ?? [], '', true, append);
-    } else {
-        if (includeRoot) {
-            append(label(root, false) + '\n');
+    const multiple = roots.length !== 1;
+    if (format === 'mermaid') {
+        writeMermaid(roots, append);
+    } else if (format === 'json') {
+        if (multiple) {
+            append('[\n');
         }
-        writeList(root.children ?? [], '', false, append);
+        roots.forEach((root, index) => {
+            if (index) {
+                append(',\n');
+            }
+            writeJson(root, multiple ? '  ' : '', append);
+        });
+        append(multiple ? '\n]\n' : '\n');
+    } else if (format === 'markdown') {
+        writeList(includeRoot || multiple ? roots : roots[0].children ?? [], '', true, append);
+    } else {
+        roots.forEach((root, index) => {
+            if (index) {
+                append('\n');
+            }
+            if (includeRoot || multiple) {
+                append(label(root, false) + '\n');
+            }
+            writeList(root.children ?? [], '', false, append);
+        });
     }
     return chunks.join('');
 }
