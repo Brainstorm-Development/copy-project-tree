@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.2.0] - 2027-01-01
+
+### Safer tree exports
+
+This release tightens what goes into the clipboard and saved trees. Your existing commands and shortcuts continue to work.
+
+- **Nested ignore files.** Rules in subfolders now apply relative to those folders. A project's negated rule can no longer bring back a path you excluded in your own settings.
+- **Private names.** Common credential filenames and key folders stay hidden by default, even with hidden files enabled. The new `copyProjectTree.excludeSensitive` setting controls this filter.
+- **Workspace boundaries.** Scans skip reported symbolic links, saves reject linked destinations, and Restricted Mode uses your user settings.
+- **Cleaner output.** Unreadable folders have a generic label. Local error paths stay out of exports. Control characters display visibly and Markdown formatting is protected.
+- **Predictable limits.** The new `copyProjectTree.maxOutputBytes` setting defaults to 8 MiB. Cancelling a scan or exceeding the limit leaves the clipboard unchanged.
+
+**Upgrade note.** Trees can be smaller than before. Check nested ignore files and the sensitive name filter if a filename disappears. Scans stop if a present rules file cannot be read, combined rules exceed 1 MiB or traversal exceeds 256 levels.
+
 ## [2.1.0] - 2026-07-10
 ### Added
 - Added asynchronous tree traversal with a cancellable VS Code progress notification.
