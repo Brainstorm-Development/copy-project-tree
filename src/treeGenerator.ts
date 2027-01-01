@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import ignore = require('ignore');
+import { IgnoreScope, isSafeEntry, isSensitiveName } from './filters';
+import { DEFAULT_MAX_OUTPUT_BYTES, formatTree } from './format';
 
 export type OutputFormat = 'plain' | 'markdown' | 'json';
 export type SortOrder = 'foldersFirst' | 'alphabetical';
@@ -19,6 +20,8 @@ export interface TreeOptions {
     excludedPatterns?: string[];
     maxDepth?: number;
     maxEntries?: number;
+    maxOutputBytes?: number;
+    excludeSensitive?: boolean;
     includeHidden?: boolean;
     includeFiles?: boolean;
     includeRoot?: boolean;
@@ -28,11 +31,13 @@ export interface TreeOptions {
 }
 
 export interface TreeEntry {
+    isSymbolicLink?: boolean;
     name: string;
     type: TreeNodeType;
 }
 
 export interface TreeFileSystem<TLocation> {
+    stat?(location: TLocation): Promise<{ isSymbolicLink: boolean; isFile: boolean; size: number }>;
     readDirectory(location: TLocation): Promise<TreeEntry[]>;
     readFile(location: TLocation): Promise<Uint8Array>;
     joinPath(location: TLocation, name: string): TLocation;
@@ -54,6 +59,7 @@ interface NormalizedTreeOptions {
     excludedPatterns: string[];
     maxDepth: number;
     maxEntries: number;
+    excludeSensitive: boolean;
     includeHidden: boolean;
     includeFiles: boolean;
     includeRoot: boolean;
@@ -67,16 +73,13 @@ interface ReadResult {
     error?: string;
 }
 
-interface IgnoreRules {
-    matcher: ignore.Ignore;
-    collapsePatterns: string[];
-}
-
 interface TraversalState {
     entriesScanned: number;
     lastReportedCount: number;
     control: TreeGenerationControl;
-    ignoreRules: IgnoreRules;
+    custom: IgnoreScope;
+    visited: number;
+    ignoreBytes: number;
 }
 
 export class TreeGenerationCancelledError extends Error {
@@ -136,6 +139,7 @@ const DEFAULT_OPTIONS: NormalizedTreeOptions = {
     excludedPatterns: [],
     maxDepth: -1,
     maxEntries: 100_000,
+    excludeSensitive: true,
     includeHidden: false,
     includeFiles: true,
     includeRoot: false,
@@ -150,10 +154,15 @@ const stableCollator = new Intl.Collator('en', {
 });
 
 const nodeFileSystem: TreeFileSystem<string> = {
+    async stat(location) {
+        const info = await fs.promises.lstat(location);
+        return { isSymbolicLink: info.isSymbolicLink(), isFile: info.isFile(), size: info.size };
+    },
     async readDirectory(location) {
         const entries = await fs.promises.readdir(location, { withFileTypes: true });
         return entries.map(entry => ({
             name: entry.name,
+            isSymbolicLink: entry.isSymbolicLink(),
             type: entry.isDirectory() ? 'directory' : 'file'
         }));
     },
@@ -188,34 +197,51 @@ export async function generateTreeStructureForLocation<TLocation>(
     outputFormat: OutputFormat = 'plain',
     control: TreeGenerationControl = {}
 ): Promise<string> {
-    const normalizedOptions = normalizeOptions(options);
+    const root = await scanTree(rootLocation, rootName, fileSystem, options, control);
+    const output = formatTree(root, outputFormat, options.includeRoot ?? false, outputLimit(options));
+    throwIfCancelled(control);
+    return output;
+}
+
+export function outputLimit(options: TreeOptions): number {
+    const limit = options.maxOutputBytes;
+    return limit !== undefined && Number.isSafeInteger(limit) && limit > 0 ? limit : DEFAULT_MAX_OUTPUT_BYTES;
+}
+
+export async function scanTree<TLocation>(
+    rootLocation: TLocation,
+    rootName: string,
+    fileSystem: TreeFileSystem<TLocation>,
+    options: TreeOptions = {},
+    control: TreeGenerationControl = {}
+): Promise<TreeNode> {
+    throwIfCancelled(control);
+    const normalized = normalizeOptions(options);
+    if ((await fileSystem.stat?.(rootLocation))?.isSymbolicLink) {
+        throw new Error('Select the original folder instead of a symbolic link.');
+    }
     const state: TraversalState = {
         entriesScanned: 0,
         lastReportedCount: 0,
+        visited: 0,
+        ignoreBytes: 0,
         control,
-        ignoreRules: await loadIgnoreRules(rootLocation, fileSystem, normalizedOptions)
+        custom: new IgnoreScope(normalized.excludedPatterns)
     };
-    const readResult = await readTreeNodes(
-        rootLocation,
-        fileSystem,
-        normalizedOptions,
-        state
-    );
-
-    if (readResult.error) {
-        throw new Error(`Unable to read "${fileSystem.displayPath(rootLocation)}": ${readResult.error}`);
+    const result = await readTreeNodes(rootLocation, fileSystem, normalized, state);
+    throwIfCancelled(control);
+    if (result.error) {
+        throw new Error('Unable to read the selected folder. Check its permissions.');
     }
 
     reportProgress(state, '', true);
-
-    const rootNode: TreeNode = {
-        name: normalizedOptions.rootName ?? rootName,
+    throwIfCancelled(control);
+    return {
+        name: normalized.rootName ?? rootName,
         path: '',
         type: 'directory',
-        children: readResult.nodes
+        children: result.nodes
     };
-
-    return formatTree(rootNode, outputFormat, normalizedOptions.includeRoot);
 }
 
 function normalizeOptions(options: TreeOptions): NormalizedTreeOptions {
@@ -224,6 +250,7 @@ function normalizeOptions(options: TreeOptions): NormalizedTreeOptions {
         excludedPatterns: options.excludedPatterns ?? DEFAULT_OPTIONS.excludedPatterns,
         maxDepth: normalizeLimit(options.maxDepth, DEFAULT_OPTIONS.maxDepth),
         maxEntries: normalizeLimit(options.maxEntries, DEFAULT_OPTIONS.maxEntries),
+        excludeSensitive: options.excludeSensitive ?? DEFAULT_OPTIONS.excludeSensitive,
         includeHidden: options.includeHidden ?? DEFAULT_OPTIONS.includeHidden,
         includeFiles: options.includeFiles ?? DEFAULT_OPTIONS.includeFiles,
         includeRoot: options.includeRoot ?? DEFAULT_OPTIONS.includeRoot,
@@ -239,34 +266,48 @@ function normalizeLimit(value: number | undefined, fallback: number): number {
     }
 
     if (value < 0) {
-        return -1;
+        return value === -1 ? -1 : fallback;
     }
 
     return Math.floor(value);
 }
 
-async function loadIgnoreRules<TLocation>(
-    rootLocation: TLocation,
+const MAX_IGNORE_BYTES = 1024 * 1024;
+const MAX_TREE_DEPTH = 256;
+
+async function directoryRules<TLocation>(
+    directory: TLocation,
     fileSystem: TreeFileSystem<TLocation>,
-    options: NormalizedTreeOptions
-): Promise<IgnoreRules> {
-    const matcher = ignore();
-    const collapsePatterns = [...options.excludedPatterns];
-
-    matcher.add(options.excludedPatterns);
-
-    if (options.respectGitignore) {
-        try {
-            const contents = await fileSystem.readFile(fileSystem.joinPath(rootLocation, '.gitignore'));
-            const gitignoreContents = new TextDecoder().decode(contents);
-            matcher.add(gitignoreContents);
-            collapsePatterns.push(...gitignoreContents.split(/\r?\n/));
-        } catch {
-            // A project does not need to contain a readable .gitignore file.
-        }
+    entries: TreeEntry[],
+    relativePath: string,
+    state: TraversalState,
+    parent?: IgnoreScope
+): Promise<IgnoreScope | undefined> {
+    if (!entries.some(entry => entry.name === '.gitignore' && entry.type === 'file' && isSafeEntry(entry))) {
+        return parent;
     }
-
-    return { matcher, collapsePatterns };
+    const file = fileSystem.joinPath(directory, '.gitignore');
+    try {
+        const info = await fileSystem.stat?.(file);
+        throwIfCancelled(state.control);
+        if (info && (info.isSymbolicLink || !info.isFile)) {
+            return parent;
+        }
+        if (info && state.ignoreBytes + info.size > MAX_IGNORE_BYTES) {
+            throw new Error();
+        }
+        const bytes = await fileSystem.readFile(file);
+        throwIfCancelled(state.control);
+        state.ignoreBytes += bytes.byteLength;
+        if (state.ignoreBytes > MAX_IGNORE_BYTES) {
+            throw new Error();
+        }
+        const patterns = new TextDecoder().decode(bytes).split(/\r?\n/);
+        return new IgnoreScope(patterns, relativePath ? relativePath + '/' : '', parent);
+    } catch {
+        throwIfCancelled(state.control);
+        throw new Error('Cannot apply .gitignore rules. Check permissions and the combined 1 MiB rules limit.');
+    }
 }
 
 async function readTreeNodes<TLocation>(
@@ -274,54 +315,60 @@ async function readTreeNodes<TLocation>(
     fileSystem: TreeFileSystem<TLocation>,
     options: NormalizedTreeOptions,
     state: TraversalState,
-    currentDepth: number = 1,
-    relativeDirectoryPath: string = ''
+    currentDepth = 1,
+    relativeDirectoryPath = '',
+    inheritedRules?: IgnoreScope
 ): Promise<ReadResult> {
     throwIfCancelled(state.control);
-
-    if (options.maxDepth === 0 || (options.maxDepth > 0 && currentDepth > options.maxDepth)) {
+    if (options.maxDepth >= 0 && currentDepth > options.maxDepth) {
         return { nodes: [] };
     }
-
+    if (currentDepth > MAX_TREE_DEPTH) {
+        throw new Error('Tree is too deep. Set copyProjectTree.maxDepth to 256 or less.');
+    }
     let entries: TreeEntry[];
-
     try {
         entries = await fileSystem.readDirectory(directoryLocation);
-    } catch (error) {
-        return { nodes: [], error: getErrorMessage(error) };
-    }
-
-    const nodes: TreeNode[] = [];
-
-    for (const entry of sortEntries(entries, options.sortOrder)) {
+    } catch {
         throwIfCancelled(state.control);
-
-        const relativePath = joinPathSegments(relativeDirectoryPath, entry.name);
-
-        if (shouldIncludeEntry(entry, relativePath, options, state.ignoreRules.matcher)) {
-            recordScannedEntry(state, relativePath, options.maxEntries);
-
-            if (state.entriesScanned % PROGRESS_REPORT_INTERVAL === 0) {
-                await yieldToEventLoop();
-                throwIfCancelled(state.control);
-            }
-
-            const node = await createTreeNode(
-                entry,
-                directoryLocation,
-                fileSystem,
-                options,
-                state,
-                currentDepth,
-                relativePath
-            );
-
-            if (node) {
-                nodes.push(node);
+        return { nodes: [], error: 'unreadable' };
+    }
+    throwIfCancelled(state.control);
+    const rules = options.respectGitignore
+        ? await directoryRules(directoryLocation, fileSystem, entries, relativeDirectoryPath, state, inheritedRules)
+        : undefined;
+    const nodes: TreeNode[] = [];
+    for (const entry of sortEntries(entries, options.sortOrder)) {
+        if (++state.visited % PROGRESS_REPORT_INTERVAL === 0) {
+            await yieldToEventLoop();
+        }
+        throwIfCancelled(state.control);
+        if (!isSafeEntry(entry) || (!options.includeFiles && entry.type === 'file') ||
+            (!options.includeHidden && entry.name.startsWith('.')) || options.excludedNames.has(entry.name) ||
+            (options.excludeSensitive && isSensitiveName(entry.name))) {
+            continue;
+        }
+        const relativePath = relativeDirectoryPath ? relativeDirectoryPath + '/' + entry.name : entry.name;
+        const matchPath = entry.type === 'directory' ? relativePath + '/' : relativePath;
+        // Project negations may re-include project exclusions, never user exclusions.
+        if (state.custom.ignores(matchPath) || rules?.ignores(matchPath)) {
+            continue;
+        }
+        recordScannedEntry(state, relativePath, options.maxEntries);
+        throwIfCancelled(state.control);
+        const node: TreeNode = { name: entry.name, path: relativePath, type: entry.type };
+        if (entry.type === 'directory') {
+            const result = await readTreeNodes(fileSystem.joinPath(directoryLocation, entry.name),
+                fileSystem, options, state, currentDepth + 1, relativePath, rules);
+            node.children = result.nodes;
+            if (result.error) {
+                node.error = result.error;
+            } else if (!result.nodes.length && (state.custom.collapseEmpty(relativePath) || rules?.collapseEmpty(relativePath))) {
+                continue;
             }
         }
+        nodes.push(node);
     }
-
     return { nodes };
 }
 
@@ -347,79 +394,6 @@ function compareCodePoints(a: string, b: string): number {
     }
 
     return a < b ? -1 : 1;
-}
-
-function shouldIncludeEntry(
-    entry: TreeEntry,
-    relativePath: string,
-    options: NormalizedTreeOptions,
-    ignoreMatcher: ignore.Ignore
-): boolean {
-    if (entry.type !== 'directory' && !options.includeFiles) {
-        return false;
-    }
-
-    if (!options.includeHidden && entry.name.startsWith('.')) {
-        return false;
-    }
-
-    if (options.excludedNames.has(entry.name)) {
-        return false;
-    }
-
-    const ignorePath = entry.type === 'directory' ? `${relativePath}/` : relativePath;
-    return !ignoreMatcher.ignores(ignorePath);
-}
-
-async function createTreeNode<TLocation>(
-    entry: TreeEntry,
-    directoryLocation: TLocation,
-    fileSystem: TreeFileSystem<TLocation>,
-    options: NormalizedTreeOptions,
-    state: TraversalState,
-    currentDepth: number,
-    relativePath: string
-): Promise<TreeNode | undefined> {
-    const node: TreeNode = {
-        name: entry.name,
-        path: relativePath,
-        type: entry.type
-    };
-
-    if (entry.type === 'directory') {
-        const childResult = await readTreeNodes(
-            fileSystem.joinPath(directoryLocation, entry.name),
-            fileSystem,
-            options,
-            state,
-            currentDepth + 1,
-            relativePath
-        );
-        node.children = childResult.nodes;
-
-        if (childResult.error) {
-            node.error = childResult.error;
-        } else if (node.children.length === 0 && shouldCollapseIgnoredDirectory(
-            relativePath,
-            state.ignoreRules.collapsePatterns
-        )) {
-            return undefined;
-        }
-    }
-
-    return node;
-}
-
-function shouldCollapseIgnoredDirectory(relativePath: string, patterns: string[]): boolean {
-    return patterns.some(rawPattern => {
-        const pattern = rawPattern.trim().replace(/\\/g, '/').replace(/^\/+/, '');
-
-        if (!pattern || pattern.startsWith('#') || pattern.startsWith('!') || !pattern.endsWith('/**')) {
-            return false;
-        }
-
-        return pattern.slice(0, -3).replace(/\/$/, '') === relativePath;
-    });
 }
 
 function recordScannedEntry(state: TraversalState, currentPath: string, maxEntries: number) {
@@ -456,59 +430,4 @@ function throwIfCancelled(control: TreeGenerationControl) {
 
 function yieldToEventLoop(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));
-}
-
-function formatTree(rootNode: TreeNode, outputFormat: OutputFormat, includeRoot: boolean): string {
-    if (outputFormat === 'markdown') {
-        return includeRoot ? formatMarkdownNodes([rootNode]) : formatMarkdownNodes(rootNode.children ?? []);
-    }
-
-    if (outputFormat === 'json') {
-        return `${JSON.stringify(rootNode, null, 2)}\n`;
-    }
-
-    if (includeRoot) {
-        return `${formatNodeLabel(rootNode)}\n${formatPlainNodes(rootNode.children ?? [])}`;
-    }
-
-    return formatPlainNodes(rootNode.children ?? []);
-}
-
-function formatPlainNodes(nodes: TreeNode[], prefix: string = ''): string {
-    return nodes
-        .map((node, index) => {
-            const isLast = index === nodes.length - 1;
-            const branch = isLast ? '└── ' : '├── ';
-            const subPrefix = isLast ? '    ' : '│   ';
-            const children = node.children ? formatPlainNodes(node.children, prefix + subPrefix) : '';
-
-            return `${prefix}${branch}${formatNodeLabel(node)}\n${children}`;
-        })
-        .join('');
-}
-
-function formatMarkdownNodes(nodes: TreeNode[], level: number = 0): string {
-    return nodes
-        .map(node => {
-            const indent = '  '.repeat(level);
-            const children = node.children ? formatMarkdownNodes(node.children, level + 1) : '';
-
-            return `${indent}- ${formatNodeLabel(node)}\n${children}`;
-        })
-        .join('');
-}
-
-function formatNodeLabel(node: TreeNode): string {
-    const suffix = node.type === 'directory' ? '/' : '';
-    const error = node.error ? ` [error: ${node.error}]` : '';
-
-    return `${node.name}${suffix}${error}`;
-}
-
-function joinPathSegments(...segments: string[]): string {
-    return segments.filter(Boolean).join('/');
-}
-
-function getErrorMessage(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
 }
