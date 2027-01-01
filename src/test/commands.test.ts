@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { describe, it } from 'node:test';
+import type { Uri } from 'vscode';
 
 // Execute the compiled command layer with a fake VS Code API, keeping all I/O in memory.
 function setup(settings: Record<string, unknown> = {}) {
@@ -53,6 +54,40 @@ describe('VS Code commands', () => {
         await commands.copyProjectTree();
         assert.deepEqual(errors, []);
         assert.deepEqual(output, ['└── notes.md\n']);
+    });
+
+    it('copies multiple selected folders once and keeps them separate in JSON', async () => {
+        const { api, commands, output, errors } = setup({ outputFormat: 'json' });
+        const folder = (path: string) => ({ path, toString: () => path }) as Uri;
+        const first = folder('/work/app');
+        const second = folder('/work/docs');
+        api.workspace.fs.readDirectory = async () => [['index.md', 1]];
+        await commands.copyFolderTree(first, [first, second, first]);
+        assert.deepEqual(errors, []);
+        assert.deepEqual(JSON.parse(output[0]).map((root: { name: string }) => root.name), ['app', 'docs']);
+    });
+
+    it('blocks explicitly selected sensitive roots before reading them', async () => {
+        const { commands, errors, output } = setup();
+        await commands.copyFolderTree({ path: '/work/.ssh' } as Uri);
+        assert.match(errors[0], /sensitive name/);
+        assert.deepEqual(output, []);
+    });
+
+    it('writes Mermaid to the selected regular file and suggests a .mmd name', async () => {
+        const { api, commands, output, errors } = setup({ outputFormat: 'mermaid', copyToFile: true });
+        let name = '';
+        Object.assign(api.window, {
+            showSaveDialog: async (options: { defaultUri: Uri }) => {
+                name = options.defaultUri.path;
+                return { path: '/saved.mmd', scheme: 'file', fsPath: '/saved.mmd' };
+            }
+        });
+        await commands.copyProjectTree();
+        assert.equal(name, '/project/project_tree.mmd');
+        assert.deepEqual(errors, []);
+        assert.match(output[0], /^flowchart TD/);
+        assert.match(output[0], /notes.md/);
     });
 
     it('preserves the clipboard after late cancellation', async () => {

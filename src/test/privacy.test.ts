@@ -88,12 +88,12 @@ describe('privacy and limits', () => {
         await assert.rejects(generateTreeStructureForLocation('root', 'root', adapter), /Cannot apply/);
         let reads = 0;
         adapter.readFile = async () => { reads++; return Buffer.alloc(0); };
-        adapter.stat = async () => ({ size: 2_000_000, isFile: true, isSymbolicLink: false });
+        adapter.stat = async location => ({ size: 2_000_000, isFile: location !== 'root', isSymbolicLink: false });
         await assert.rejects(generateTreeStructureForLocation('root', 'root', adapter), /1 MiB/);
         assert.equal(reads, 0);
     });
 
-    for (const format of ['plain', 'markdown', 'json'] as const) {
+    for (const format of ['plain', 'markdown', 'json', 'mermaid'] as const) {
         it(`bounds UTF-8 bytes and removes provider errors from ${format}`, async () => {
             const adapter = fakeFs([{ name: 'test-🍊', type: 'directory' }]);
             const run = (maxOutputBytes: number) => generateTreeStructureForLocation('root', 'root', adapter,
