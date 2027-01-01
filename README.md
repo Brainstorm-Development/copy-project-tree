@@ -5,14 +5,16 @@
 [![CI](https://github.com/Brainstorm-Development/copy-project-tree/actions/workflows/ci.yml/badge.svg)](https://github.com/Brainstorm-Development/copy-project-tree/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/Brainstorm-Development/copy-project-tree)](LICENSE.md)
 
-Copy clean project and folder tree structures from VS Code to your clipboard or to a file.
+Copy a project tree straight from VS Code, or pick exactly which folders and files to share. Export the structure for a README, a code review or an AI conversation without including source code.
 
 [Install from Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=BrainstormDevelopment.copy-project-tree)
 
 ## Features
 
-- Copy a workspace tree or any selected folder from the Explorer.
-- Save output as `.txt`, `.md`, or `.json`.
+- Copy a workspace tree or multiple selected folders from the Explorer.
+- Preview a tree with checkboxes, search by path and view file and folder counts.
+- Save display presets for different workflows.
+- Export plain text, Markdown, JSON or a Mermaid flowchart.
 - Generate stable output with predictable sorting.
 - Exclude common dependency, build, cache, and IDE folders by default.
 - Apply root and nested `.gitignore` rules from the selected folder down.
@@ -24,12 +26,27 @@ Copy clean project and folder tree structures from VS Code to your clipboard or 
 
 ## Usage
 
-1. Open a project in VS Code.
-2. Right-click empty space in the Explorer and choose **Copy Project Tree Structure**.
-3. Right-click a folder in the Explorer and choose **Copy Folder Tree Structure**.
-4. Adjust output behavior in VS Code Settings under **Copy Project Tree**.
+In the Explorer, right-click empty space and choose **Copy Project Tree Structure**, or select one or more folders and choose **Copy Folder Tree Structure**. You can also run the folder command from the Command Palette to open the folder picker.
 
-Large trees show a cancellable progress notification. The one-click workflow remains the same.
+| Command | macOS | Windows and Linux |
+| --- | --- | --- |
+| Copy Project Tree Structure | `⌘K` then `⌘⌥T` | `Ctrl+K` then `Ctrl+Alt+T` |
+| Preview and Filter Tree | `⌘K` then `⌘⌥P` | `Ctrl+K` then `Ctrl+Alt+P` |
+
+### Preview and filter
+
+1. Choose **Preview and Filter Tree** from the Explorer or the Command Palette. The preview starts with every eligible entry checked.
+2. Type to find entries. Search changes what you see. Click the **filter** icon to select only paths containing the typed text. The checkboxes and counts show what will be exported.
+3. Press **Space** on a folder to toggle its branch. Selecting an individual file keeps its parent path. Folder counts include the selected roots.
+4. Use **Cycle output format** to change the format for this export. Press **Enter** to export all checked entries or **Escape** to cancel. Enable `copyProjectTree.copyToFile` for a save dialog.
+
+With multiple roots, the plain text and Markdown outputs show each root. JSON returns an array of root objects and Mermaid produces one graph. The entire selection shares a single entry and output budget. Each selected folder starts its own ignore scope.
+
+### Save a preset
+
+Set up the format, depth, file visibility, root visibility and sorting in VS Code Settings. Run **Manage Tree Presets** and choose **Save current VS Code settings as a preset**. Give the preset a name. It stays active for future exports in this VS Code profile.
+
+Use **Manage Tree Presets** to switch, delete or return to **Use VS Code settings**. Presets store display options only. Exclusions, hidden entries, byte limits and the save destination always use the current settings.
 
 ## Privacy and limits
 
@@ -43,7 +60,7 @@ The extension reads names and applicable `.gitignore` rules. It does not read so
 
 ## Output
 
-Plain text:
+Plain text
 
 ```txt
 ├── src/
@@ -53,7 +70,7 @@ Plain text:
 └── README.md
 ```
 
-Markdown:
+Markdown
 
 ```md
 - src/
@@ -63,7 +80,7 @@ Markdown:
 - README.md
 ```
 
-JSON:
+JSON
 
 ```json
 {
@@ -74,11 +91,21 @@ JSON:
 }
 ```
 
+Mermaid flowchart output (`.mmd`)
+
+```mermaid
+flowchart TD
+  n0("app/")
+  n0 --> n1("src/")
+  n1 --> n2["index.ts"]
+  n0 --> n3["README.md"]
+```
+
 ## Settings
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `copyProjectTree.useDefaultExclusions` | `boolean` | `true` | Exclude common dependency, build, cache, and IDE entries. Disable this to use only custom exclusions and `.gitignore`. |
+| `copyProjectTree.useDefaultExclusions` | `boolean` | `true` | Exclude common dependency, build, cache, and IDE entries. Sensitive name filtering is independent. |
 | `copyProjectTree.excludedFolders` | `string[]` | `[]` | Additional file or folder names to exclude. Built-in exclusions already cover common dependency, build, cache, and IDE folders. |
 | `copyProjectTree.excludedPatterns` | `string[]` | `[]` | Additional gitignore-style patterns such as `docs/`, `**/*.log`, or `!important.log`. |
 | `copyProjectTree.respectGitignore` | `boolean` | `true` | Respect root and nested rules within the selected tree. |
@@ -90,7 +117,7 @@ JSON:
 | `copyProjectTree.includeFiles` | `boolean` | `true` | Include files. Disable this for a folders-only tree. |
 | `copyProjectTree.includeRoot` | `boolean` | `false` | Include the selected project or folder name as the first line in plain text and Markdown output. |
 | `copyProjectTree.sortOrder` | `string` | `foldersFirst` | Use `foldersFirst` or `alphabetical`. |
-| `copyProjectTree.outputFormat` | `string` | `plain` | Use `plain`, `markdown`, or `json`. |
+| `copyProjectTree.outputFormat` | `string` | `plain` | Use `plain`, `markdown`, `json` or `mermaid`. |
 | `copyProjectTree.copyToFile` | `boolean` | `false` | Save the tree to a file instead of copying it to the clipboard. |
 
 ## Development

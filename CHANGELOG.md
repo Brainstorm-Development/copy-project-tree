@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.3.0] - 2027-01-01
+
+### Preview, select and export
+
+Use **Preview and Filter Tree** to choose what goes into a README, issue or review. One-click copying still works.
+
+- **Interactive preview.** Search names and paths, use Space to toggle a branch and check file and folder counts before exporting. Use the filter button to keep only matching paths. Escape cancels.
+- **Multiple folders.** Select several folders in the Explorer and copy them together. Each folder applies its own ignore rules. Output limits cover the entire selection.
+- **Mermaid diagrams.** Choose `mermaid` for a flowchart, or save a diagram as `.mmd`. You can also switch formats directly from the preview.
+- **Saved presets.** Save and reuse format, depth, sorting, file visibility and root visibility with **Manage Tree Presets**. Exclusions and privacy controls always follow your current settings.
+- **Shortcuts.** On macOS press Cmd+K then Cmd+Option+P for preview or Cmd+Option+T to copy. On Windows and Linux use Ctrl+K then Ctrl+Alt+P or Ctrl+Alt+T.
+- **Safer folder selection.** The sensitive name filter also checks explicitly selected roots.
+
+**Compatibility.** Single-folder JSON keeps its existing object format. Multi-folder JSON returns an array of root objects.
+
 ## [2.2.0] - 2027-01-01
 
 ### Safer tree exports
