@@ -8,6 +8,9 @@ on:
     branches:
       - master
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -27,6 +30,12 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Test in VS Code
+        run: |
+          mkdir -p "$RUNNER_TEMP/vscode"
+          curl -fsSL --retry 3 https://update.code.visualstudio.com/latest/linux-x64/stable | tar -xz --strip-components=1 -C "$RUNNER_TEMP/vscode"
+          VSCODE_BIN="$RUNNER_TEMP/vscode/code" xvfb-run -a npm run test:host
 
       - name: Audit dependencies
         run: npm audit
