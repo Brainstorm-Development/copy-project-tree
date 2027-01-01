@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.0.0] - 2027-01-01
+
+### Copy Project for AI
+
+Prepare a Markdown prompt inside VS Code, review the exact text and copy it when ready. The extension requires no account, API key or AI service.
+
+- **Project overview.** Get relative paths, file counts, common extensions and tooling clues inferred from filenames, without reading source contents.
+- **Selected files.** In a trusted workspace, choose the saved text files to include. All file checkboxes start clear.
+- **Git changes.** Focus on existing changed files reported by VS Code's Git extension. Choose which current working copies to include. Deleted paths and staged-only snapshots are omitted.
+- **Token budget.** Start at 8,000 estimated tokens or set `copyProjectTree.aiTokenBudget`. Complete selected files take priority over extra paths. The review shows omissions and the estimated total.
+- **Local safeguards.** Hidden paths, common credential names and ignored entries stay out of AI exports. Files with likely secrets, binary data, unsupported encoding or more than 256 KiB are skipped. The preview explains each skipped selection.
+- **Review before copying.** Read the prompt and choose **Copy to clipboard**. Closing the preview or cancelling leaves the clipboard unchanged.
+
+**Privacy and compatibility.** The original tree commands remain names-only. Restricted Mode supports the overview only. Secret detection and token estimates are approximate. Always review the prompt before sharing it.
+
 ## [2.3.0] - 2027-01-01
 
 ### Preview, select and export

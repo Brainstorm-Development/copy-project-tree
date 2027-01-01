@@ -14,8 +14,9 @@ Use Node.js 22 or newer. Confirm the same version appears in both package files 
 2. Run `npm run package` and review the VSIX contents. Keep only the runtime, manifest, PNG icon, license and documentation. Confirm the icon path in both manifests points to the packaged PNG.
 3. In a clean VS Code profile, test the project and folder commands, cancellation, clipboard and file output, and Restricted Mode. Check nested ignore rules and confirm linked folders and credential names stay out of exports.
 4. Preview two folders, toggle a branch and filter by path. Verify all four formats and preset selection. Check that Escape leaves the clipboard unchanged.
-5. Verify CI, get release approval and publish the selected build once. Use `npx vsce publish --packagePath copy-project-tree-VERSION.vsix` with the approved version.
-6. Verify the Marketplace version and listing. Tag the matching commit and attach the VSIX and changelog to the GitHub release.
+5. Run **Copy Project for AI** in trusted and restricted workspaces. Confirm the preview and clipboard agree, flagged contents are skipped, Git mode is scoped to the chosen folder, and cancelling leaves the clipboard unchanged.
+6. Verify CI and publish the selected build once. Use `npx vsce publish --packagePath copy-project-tree-VERSION.vsix` with the approved version.
+7. Verify the Marketplace version and listing. Tag the matching commit and attach the VSIX and changelog to the GitHub release.
 
 ## Marketplace Notes
 
