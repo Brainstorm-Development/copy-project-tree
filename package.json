@@ -207,7 +207,7 @@
     "@typescript-eslint/parser": "^8.62.0",
     "@vscode/vsce": "^4.1.1",
     "eslint": "^9.39.4",
-    "typescript": "^5.9.3"
+    "typescript": "^7.1.2"
   },
   "dependencies": {
     "ignore": "^7.0.18"
