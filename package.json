@@ -7,8 +7,8 @@
     "url": "https://github.com/Brainstorm-Development/copy-project-tree"
   },
   "description": "Copy clean project and folder tree structures to your clipboard or a file.",
-  "icon": "icon.webp",
-  "version": "2.1.0",
+  "icon": "icon.png",
+  "version": "2.2.0",
   "license": "MIT",
   "homepage": "https://github.com/Brainstorm-Development/copy-project-tree#readme",
   "bugs": {
@@ -19,7 +19,24 @@
   },
   "capabilities": {
     "untrustedWorkspaces": {
-      "supported": true
+      "supported": "limited",
+      "description": "In Restricted Mode, project settings cannot change tree filters, output or limits. Your user settings still apply.",
+      "restrictedConfigurations": [
+        "copyProjectTree.useDefaultExclusions",
+        "copyProjectTree.excludedFolders",
+        "copyProjectTree.excludedPatterns",
+        "copyProjectTree.respectGitignore",
+        "copyProjectTree.maxDepth",
+        "copyProjectTree.maxEntries",
+        "copyProjectTree.includeHidden",
+        "copyProjectTree.includeFiles",
+        "copyProjectTree.includeRoot",
+        "copyProjectTree.sortOrder",
+        "copyProjectTree.outputFormat",
+        "copyProjectTree.copyToFile",
+        "copyProjectTree.excludeSensitive",
+        "copyProjectTree.maxOutputBytes"
+      ]
     },
     "virtualWorkspaces": {
       "supported": true,
@@ -105,16 +122,16 @@
         "copyProjectTree.respectGitignore": {
           "type": "boolean",
           "default": true,
-          "description": "Apply rules from the selected project's root .gitignore file."
+          "description": "Apply .gitignore files from the selected root and its subfolders. Your exclusions always take precedence."
         },
         "copyProjectTree.maxDepth": {
-          "type": "number",
+          "type": "integer",
           "minimum": -1,
           "default": -1,
-          "description": "Maximum depth for the tree structure. Use -1 for no limit."
+          "description": "Maximum tree depth. Use -1 for automatic depth up to the 256-level safety limit."
         },
         "copyProjectTree.maxEntries": {
-          "type": "number",
+          "type": "integer",
           "minimum": -1,
           "default": 100000,
           "description": "Maximum number of included files and folders. Use -1 for no limit. This protects VS Code from unexpectedly large clipboard output."
@@ -157,6 +174,17 @@
           "type": "boolean",
           "default": false,
           "description": "If true, save the tree structure to a file instead of copying it to the clipboard."
+        },
+        "copyProjectTree.excludeSensitive": {
+          "type": "boolean",
+          "default": true,
+          "description": "Omit common credential filenames and private-key folders, even when hidden entries are included. This checks names only."
+        },
+        "copyProjectTree.maxOutputBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 8388608,
+          "description": "Maximum UTF-8 bytes per export. The default is 8 MiB. Oversized trees are rejected before copying or saving."
         }
       }
     }
@@ -167,20 +195,26 @@
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "lint": "eslint src --max-warnings 0",
-    "test": "node --test out/test/**/*.test.js",
+    "test": "node --test \"out/test/**/*.test.js\"",
     "package": "vsce package",
-    "publish:marketplace": "vsce publish"
+    "publish:marketplace": "vsce publish",
+    "test:host": "npm run compile && node scripts/test-host.cjs"
   },
   "devDependencies": {
     "@types/node": "20.x",
     "@types/vscode": "1.96.0",
     "@typescript-eslint/eslint-plugin": "^8.62.0",
     "@typescript-eslint/parser": "^8.62.0",
-    "@vscode/vsce": "^3.9.2",
+    "@vscode/vsce": "^4.1.1",
     "eslint": "^9.39.4",
     "typescript": "^5.9.3"
   },
   "dependencies": {
-    "ignore": "^7.0.5"
+    "ignore": "^7.0.18"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "11.0.33"
+    }
   }
 }

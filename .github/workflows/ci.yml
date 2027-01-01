@@ -2,34 +2,65 @@ name: CI
 
 on:
   push:
-    branches:
-      - master
+    branches: [master]
   pull_request:
-    branches:
-      - master
+    branches: [master]
+
+permissions:
+  contents: read
 
 jobs:
   validate:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run tests
-        run: npm test
-
-      - name: Audit dependencies
+      - run: npm ci
+      - run: npm test
+      - name: Audit shipped dependencies
+        run: npm audit --omit=dev
+      - name: Audit all dependencies
+        id: audit
         run: npm audit
-
+      - name: Show compatible lockfile fixes for review
+        if: failure() && steps.audit.outcome == 'failure'
+        run: |
+          npm audit fix --package-lock-only --ignore-scripts || echo "Some dependencies need manual review."
+          git diff -- package-lock.json
       - name: Package extension
         run: npm run package
+
+  extension-host:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Test in a clean VS Code profile
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'vscode.zip'
+          $folder = Join-Path $env:RUNNER_TEMP 'vscode'
+          curl.exe -fsSL --retry 3 https://update.code.visualstudio.com/latest/win32-x64-archive/stable -o $archive
+          if ($LASTEXITCODE -ne 0) { throw 'VS Code download failed' }
+          New-Item -ItemType Directory -Path $folder | Out-Null
+          tar.exe -xf $archive -C $folder
+          if ($LASTEXITCODE -ne 0) { throw 'VS Code extraction failed' }
+          $env:VSCODE_BIN = Join-Path $folder 'Code.exe'
+          $signature = Get-AuthenticodeSignature -FilePath $env:VSCODE_BIN
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') {
+            throw 'Unexpected VS Code signature'
+          }
+          npm run test:host

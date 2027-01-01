@@ -1,5 +1,6 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { DEFAULT_MAX_OUTPUT_BYTES, visibleName } from './format';
 import {
     defaultExcludeFolders,
     generateTreeStructureForLocation,
@@ -19,12 +20,21 @@ interface ExtensionSettings {
 const OUTPUT_FORMATS: OutputFormat[] = ['plain', 'markdown', 'json'];
 const SORT_ORDERS: SortOrder[] = ['foldersFirst', 'alphabetical'];
 
-const vscodeFileSystem: TreeFileSystem<vscode.Uri> = {
+export const vscodeFileSystem: TreeFileSystem<vscode.Uri> = {
+    async stat(location) {
+        const { type, size } = await vscode.workspace.fs.stat(location);
+        return {
+            isSymbolicLink: !!(type & vscode.FileType.SymbolicLink),
+            isFile: !!(type & vscode.FileType.File),
+            size
+        };
+    },
     async readDirectory(location) {
         const entries = await vscode.workspace.fs.readDirectory(location);
 
         return entries.map(([name, type]) => ({
             name,
+            isSymbolicLink: !!(type & vscode.FileType.SymbolicLink),
             type: type & vscode.FileType.Directory ? 'directory' : 'file'
         }));
     },
@@ -85,32 +95,39 @@ async function copyTreeForUri(
     defaultSaveFolder: vscode.Uri
 ) {
     try {
-        const settings = getExtensionSettings();
+        const settings = getExtensionSettings(rootUri);
+        let token: vscode.CancellationToken | undefined;
         const treeStructure = await vscode.window.withProgress(
             {
                 location: vscode.ProgressLocation.Notification,
-                title: `Generating tree for ${rootName}`,
+                title: `Generating tree for ${visibleName(rootName)}`,
                 cancellable: true
             },
-            async (progress, cancellationToken) => generateTreeStructureForLocation(
-                rootUri,
-                rootName,
-                vscodeFileSystem,
-                settings.treeOptions,
-                settings.outputFormat,
-                {
-                    isCancellationRequested: () => cancellationToken.isCancellationRequested,
-                    onProgress: ({ entriesScanned, currentPath }) => {
-                        const location = currentPath ? ` · ${currentPath}` : '';
-                        progress.report({
-                            message: `${entriesScanned.toLocaleString()} entries${location}`
-                        });
+            async (progress, cancellationToken) => {
+                token = cancellationToken;
+                return generateTreeStructureForLocation(
+                    rootUri,
+                    rootName,
+                    vscodeFileSystem,
+                    settings.treeOptions,
+                    settings.outputFormat,
+                    {
+                        isCancellationRequested: () => cancellationToken.isCancellationRequested,
+                        onProgress: ({ entriesScanned, currentPath }) => {
+                            const location = currentPath ? ` · ${visibleName(currentPath)}` : '';
+                            progress.report({
+                                message: `${entriesScanned.toLocaleString()} entries${location}`
+                            });
+                        }
                     }
-                }
-            )
+                );
+            }
         );
 
-        await writeTreeStructure(treeStructure, fileBaseName, defaultSaveFolder, settings);
+        if (token?.isCancellationRequested) {
+            throw new TreeGenerationCancelledError();
+        }
+        await writeTreeStructure(treeStructure, fileBaseName, defaultSaveFolder, settings, token);
     } catch (error) {
         if (error instanceof TreeGenerationCancelledError) {
             void vscode.window.showInformationMessage('Tree generation cancelled.');
@@ -121,8 +138,8 @@ async function copyTreeForUri(
     }
 }
 
-function getExtensionSettings(): ExtensionSettings {
-    const configuration = vscode.workspace.getConfiguration('copyProjectTree');
+function getExtensionSettings(resource: vscode.Uri): ExtensionSettings {
+    const configuration = vscode.workspace.getConfiguration('copyProjectTree', resource);
     const outputFormat = getAllowedValue(
         configuration.get<string>('outputFormat'),
         OUTPUT_FORMATS,
@@ -136,6 +153,8 @@ function getExtensionSettings(): ExtensionSettings {
             excludedNames: getExclusionList(configuration),
             excludedPatterns: configuration.get<string[]>('excludedPatterns') ?? [],
             maxDepth: configuration.get<number>('maxDepth') ?? -1,
+            excludeSensitive: configuration.get<boolean>('excludeSensitive') ?? true,
+            maxOutputBytes: configuration.get<number>('maxOutputBytes') ?? DEFAULT_MAX_OUTPUT_BYTES,
             maxEntries: configuration.get<number>('maxEntries') ?? 100_000,
             includeHidden: configuration.get<boolean>('includeHidden') ?? false,
             includeFiles: configuration.get<boolean>('includeFiles') ?? true,
@@ -164,7 +183,8 @@ async function writeTreeStructure(
     treeStructure: string,
     fileBaseName: string,
     defaultSaveFolder: vscode.Uri,
-    settings: ExtensionSettings
+    settings: ExtensionSettings,
+    token?: vscode.CancellationToken
 ) {
     if (settings.copyToFile) {
         const uri = await vscode.window.showSaveDialog({
@@ -179,11 +199,27 @@ async function writeTreeStructure(
             return;
         }
 
+        try {
+            const info = await vscode.workspace.fs.stat(uri);
+            if (info.type & vscode.FileType.SymbolicLink) {
+                throw new Error('Choose a save location that is not a symbolic link.');
+            }
+        } catch (error) {
+            if (!(error instanceof vscode.FileSystemError && error.code === 'FileNotFound')) {
+                throw error;
+            }
+        }
+        if (token?.isCancellationRequested) {
+            throw new TreeGenerationCancelledError();
+        }
         await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(treeStructure));
         void vscode.window.showInformationMessage(`Tree structure saved to ${formatUri(uri)}`);
         return;
     }
 
+    if (token?.isCancellationRequested) {
+        throw new TreeGenerationCancelledError();
+    }
     await vscode.env.clipboard.writeText(treeStructure);
     void vscode.window.showInformationMessage('Tree structure copied to clipboard.');
 }
