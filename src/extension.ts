@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
-import { choosePreset, copyProjectTree, copyFolderTree, initializePresets, previewTree } from './commands';
+import { choosePreset, copyForAI, copyProjectTree, copyFolderTree, initializePresets, previewTree } from './commands';
 
 const commandHandlers = [
     ['copyProjectTree.copyProjectTree', copyProjectTree],
     ['copyProjectTree.copyFolderTree', copyFolderTree],
     ['copyProjectTree.previewTree', previewTree],
     ['copyProjectTree.choosePreset', choosePreset],
+    ['copyProjectTree.copyForAI', copyForAI],
     // Keep the original command IDs working for existing keybindings and integrations.
     ['extension.copyProjectTree', copyProjectTree],
     ['extension.copyFolderTree', copyFolderTree]
