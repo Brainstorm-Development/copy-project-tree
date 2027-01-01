@@ -5,11 +5,31 @@
 [![CI](https://github.com/Brainstorm-Development/copy-project-tree/actions/workflows/ci.yml/badge.svg)](https://github.com/Brainstorm-Development/copy-project-tree/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/Brainstorm-Development/copy-project-tree)](LICENSE.md)
 
-Copy a project tree straight from VS Code, or pick exactly which folders and files to share. Export the structure for a README, a code review or an AI conversation without including source code.
+Copy a folder tree for a README, turn it into a diagram, or prepare a project overview for an AI conversation. Work inside VS Code without an account or API key.
 
 [Install from Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=BrainstormDevelopment.copy-project-tree)
 
-## Features
+## Copy Project for AI
+
+Open the Command Palette, run **Copy Project for AI**, and choose a workspace folder if prompted.
+
+| Mode | What appears in the review |
+| --- | --- |
+| Project overview | A short prompt, a filename-based summary and eligible relative paths. |
+| Choose files for review | The project summary and paths, plus only the saved text files you check. |
+| Review Git changes | Existing changed paths reported by VS Code Git and any working copies you check. |
+
+Choose a token budget, then review the exact text. **Copy to clipboard** copies the reviewed prompt. **Cancel** or close the tab to discard it. Nothing is submitted to a model. You decide where to paste it.
+
+### What gets included
+
+- Only **Project overview** is available in Restricted Mode. Source selection requires a trusted workspace. The regular tree commands remain names-only.
+- AI context always excludes dotfiles, sensitive names and ignored paths. It uses the configured depth, entry and byte limits and your custom exclusions. Tree display presets and file-save settings apply to regular exports only.
+- Select up to 50 supported UTF-8 files of up to 256 KiB each. Unsaved editor changes are excluded. The Git option uses current saved files, including untracked files reported by Git. It does not generate patches or include deleted files.
+- Estimates use one token per three UTF-8 bytes, rounded up. Real model counts vary. The default is 8,000 estimated tokens, adjustable from 512 to 128,000. Files are considered in selection order. A file that cannot fit is skipped in full, and spare space goes to paths.
+- The extension checks selected text for common credential patterns before including it. If a file is skipped, its path may still appear in the overview. Checks can miss secrets or flag harmless text. Review both names and contents before sharing.
+
+## Tree features
 
 - Copy a workspace tree or multiple selected folders from the Explorer.
 - Preview a tree with checkboxes, search by path and view file and folder counts.
@@ -50,7 +70,7 @@ Use **Manage Tree Presets** to switch, delete or return to **Use VS Code setting
 
 ## Privacy and limits
 
-The extension reads names and applicable `.gitignore` rules. It does not read source file contents, send telemetry or upload your tree. The clipboard and saved files may still contain sensitive names. Inspect the result before sharing it.
+Tree commands read names and applicable `.gitignore` rules. Only the separate AI command reads selected source contents. The extension sends no telemetry and makes no requests to model providers. VS Code remote workspaces use the configured filesystem provider. Clipboard managers and clipboard sync may retain anything you copy.
 
 - Common credential names such as `.env.local`, `.npmrc`, `id_rsa`, `credentials.json` and private key extensions are filtered by default. This is a filename heuristic.
 - Scans skip links reported by your filesystem provider. Select the original directory when a root is a symbolic link. Unreadable subdirectories receive a generic label.
@@ -105,6 +125,7 @@ flowchart TD
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
+| `copyProjectTree.aiTokenBudget` | `integer` | `8000` | Default estimated token budget for the local AI prompt. |
 | `copyProjectTree.useDefaultExclusions` | `boolean` | `true` | Exclude common dependency, build, cache, and IDE entries. Sensitive name filtering is independent. |
 | `copyProjectTree.excludedFolders` | `string[]` | `[]` | Additional file or folder names to exclude. Built-in exclusions already cover common dependency, build, cache, and IDE folders. |
 | `copyProjectTree.excludedPatterns` | `string[]` | `[]` | Additional gitignore-style patterns such as `docs/`, `**/*.log`, or `!important.log`. |

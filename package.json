@@ -6,9 +6,9 @@
     "type": "git",
     "url": "https://github.com/Brainstorm-Development/copy-project-tree"
   },
-  "description": "Preview, filter and copy folder trees for documentation and code reviews. Export text, Markdown, JSON or Mermaid without sharing source code.",
+  "description": "Copy project trees and prepare AI context offline. Preview Git changes, choose file contents and set a token budget. No accounts or API keys.",
   "icon": "icon.png",
-  "version": "2.3.0",
+  "version": "3.0.0",
   "license": "MIT",
   "homepage": "https://github.com/Brainstorm-Development/copy-project-tree#readme",
   "bugs": {
@@ -58,7 +58,10 @@
     "json",
     "mermaid",
     "file tree",
-    "project structure"
+    "project structure",
+    "ai context",
+    "code review",
+    "token budget"
   ],
   "galleryBanner": {
     "color": "#1f6feb",
@@ -70,7 +73,8 @@
     "onCommand:extension.copyProjectTree",
     "onCommand:extension.copyFolderTree",
     "onCommand:copyProjectTree.previewTree",
-    "onCommand:copyProjectTree.choosePreset"
+    "onCommand:copyProjectTree.choosePreset",
+    "onCommand:copyProjectTree.copyForAI"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -94,6 +98,11 @@
         "command": "copyProjectTree.choosePreset",
         "title": "Manage Tree Presets",
         "category": "Copy Project Tree"
+      },
+      {
+        "command": "copyProjectTree.copyForAI",
+        "title": "Copy Project for AI",
+        "category": "Copy Project Tree"
       }
     ],
     "menus": {
@@ -112,6 +121,11 @@
           "command": "copyProjectTree.previewTree",
           "when": "explorerResourceIsFolder || (explorerViewletFocus && resourceUri == null)",
           "group": "navigation@2"
+        },
+        {
+          "command": "copyProjectTree.copyForAI",
+          "when": "explorerViewletFocus && resourceUri == null",
+          "group": "navigation@3"
         }
       ]
     },
@@ -207,6 +221,14 @@
           "minimum": 1,
           "default": 8388608,
           "description": "Maximum UTF-8 bytes per export. The default is 8 MiB. Oversized trees are rejected before copying or saving."
+        },
+        "copyProjectTree.aiTokenBudget": {
+          "type": "integer",
+          "minimum": 512,
+          "maximum": 128000,
+          "default": 8000,
+          "scope": "application",
+          "description": "Default estimated token budget for Copy Project for AI. You can adjust it before each preview."
         }
       }
     },

@@ -1,5 +1,6 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { prepareContext, contextFailure } from './aiCommand';
 import { isSensitiveName } from './filters';
 import { DEFAULT_MAX_OUTPUT_BYTES, formatTrees, visibleName } from './format';
 import {
@@ -55,6 +56,17 @@ export const vscodeFileSystem: TreeFileSystem<vscode.Uri> = {
     joinPath: (location, name) => vscode.Uri.joinPath(location, name),
     displayPath: formatUri
 };
+
+export async function copyForAI() {
+    try {
+        const folder = await pickWorkspaceFolder();
+        if (folder) {
+            await prepareContext(vscode, folder, vscodeFileSystem, getExtensionSettings(folder.uri).treeOptions);
+        }
+    } catch (error) {
+        contextFailure(vscode, error);
+    }
+}
 
 export async function copyProjectTree() {
     const folder = await pickWorkspaceFolder();
