@@ -1,9 +1,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { IgnoreScope, isSafeEntry, isSensitiveName } from './filters';
-import { DEFAULT_MAX_OUTPUT_BYTES, formatTree } from './format';
+import { DEFAULT_MAX_OUTPUT_BYTES, formatTrees } from './format';
 
-export type OutputFormat = 'plain' | 'markdown' | 'json';
+export const outputFormats = ['plain', 'markdown', 'json', 'mermaid'] as const;
+export type OutputFormat = typeof outputFormats[number];
 export type SortOrder = 'foldersFirst' | 'alphabetical';
 export type TreeNodeType = 'directory' | 'file';
 
@@ -197,8 +198,8 @@ export async function generateTreeStructureForLocation<TLocation>(
     outputFormat: OutputFormat = 'plain',
     control: TreeGenerationControl = {}
 ): Promise<string> {
-    const root = await scanTree(rootLocation, rootName, fileSystem, options, control);
-    const output = formatTree(root, outputFormat, options.includeRoot ?? false, outputLimit(options));
+    const roots = await scanTrees([{ location: rootLocation, name: rootName }], fileSystem, options, control);
+    const output = formatTrees(roots, outputFormat, options.includeRoot ?? false, outputLimit(options));
     throwIfCancelled(control);
     return output;
 }
@@ -208,18 +209,19 @@ export function outputLimit(options: TreeOptions): number {
     return limit !== undefined && Number.isSafeInteger(limit) && limit > 0 ? limit : DEFAULT_MAX_OUTPUT_BYTES;
 }
 
-export async function scanTree<TLocation>(
-    rootLocation: TLocation,
-    rootName: string,
+export interface TreeRoot<TLocation> {
+    location: TLocation;
+    name: string;
+}
+
+export async function scanTrees<TLocation>(
+    roots: TreeRoot<TLocation>[],
     fileSystem: TreeFileSystem<TLocation>,
     options: TreeOptions = {},
     control: TreeGenerationControl = {}
-): Promise<TreeNode> {
+): Promise<TreeNode[]> {
     throwIfCancelled(control);
     const normalized = normalizeOptions(options);
-    if ((await fileSystem.stat?.(rootLocation))?.isSymbolicLink) {
-        throw new Error('Select the original folder instead of a symbolic link.');
-    }
     const state: TraversalState = {
         entriesScanned: 0,
         lastReportedCount: 0,
@@ -228,20 +230,29 @@ export async function scanTree<TLocation>(
         control,
         custom: new IgnoreScope(normalized.excludedPatterns)
     };
-    const result = await readTreeNodes(rootLocation, fileSystem, normalized, state);
-    throwIfCancelled(control);
-    if (result.error) {
-        throw new Error('Unable to read the selected folder. Check its permissions.');
+    const trees: TreeNode[] = [];
+    // A multi-folder export shares a single entry and rules budget.
+    for (const root of roots) {
+        throwIfCancelled(control);
+        const info = await fileSystem.stat?.(root.location);
+        if (info?.isSymbolicLink || info?.isFile) {
+            throw new Error('Select original folders only. Files and symbolic links cannot be roots.');
+        }
+        const result = await readTreeNodes(root.location, fileSystem, normalized, state);
+        throwIfCancelled(control);
+        if (result.error) {
+            throw new Error('Unable to read a selected folder. Check its permissions.');
+        }
+        trees.push({
+            name: normalized.rootName ?? root.name,
+            path: '',
+            type: 'directory',
+            children: result.nodes
+        });
     }
-
     reportProgress(state, '', true);
     throwIfCancelled(control);
-    return {
-        name: normalized.rootName ?? rootName,
-        path: '',
-        type: 'directory',
-        children: result.nodes
-    };
+    return trees;
 }
 
 function normalizeOptions(options: TreeOptions): NormalizedTreeOptions {

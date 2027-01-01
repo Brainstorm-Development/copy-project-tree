@@ -1,15 +1,18 @@
 import * as vscode from 'vscode';
-import { copyProjectTree, copyFolderTree } from './commands';
+import { choosePreset, copyProjectTree, copyFolderTree, initializePresets, previewTree } from './commands';
 
 const commandHandlers = [
     ['copyProjectTree.copyProjectTree', copyProjectTree],
     ['copyProjectTree.copyFolderTree', copyFolderTree],
+    ['copyProjectTree.previewTree', previewTree],
+    ['copyProjectTree.choosePreset', choosePreset],
     // Keep the original command IDs working for existing keybindings and integrations.
     ['extension.copyProjectTree', copyProjectTree],
     ['extension.copyFolderTree', copyFolderTree]
 ] as const;
 
 export function activate(context: vscode.ExtensionContext) {
+    initializePresets(context.globalState);
     context.subscriptions.push(
         ...commandHandlers.map(([command, handler]) => vscode.commands.registerCommand(command, handler))
     );

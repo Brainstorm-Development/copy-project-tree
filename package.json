@@ -6,9 +6,9 @@
     "type": "git",
     "url": "https://github.com/Brainstorm-Development/copy-project-tree"
   },
-  "description": "Copy clean project and folder tree structures to your clipboard or a file.",
+  "description": "Preview, filter and copy folder trees for documentation and code reviews. Export text, Markdown, JSON or Mermaid without sharing source code.",
   "icon": "icon.png",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "license": "MIT",
   "homepage": "https://github.com/Brainstorm-Development/copy-project-tree#readme",
   "bugs": {
@@ -44,7 +44,8 @@
     }
   },
   "categories": [
-    "Other"
+    "Other",
+    "Visualization"
   ],
   "keywords": [
     "tree",
@@ -54,7 +55,10 @@
     "clipboard",
     "gitignore",
     "markdown",
-    "json"
+    "json",
+    "mermaid",
+    "file tree",
+    "project structure"
   ],
   "galleryBanner": {
     "color": "#1f6feb",
@@ -64,7 +68,9 @@
     "onCommand:copyProjectTree.copyProjectTree",
     "onCommand:copyProjectTree.copyFolderTree",
     "onCommand:extension.copyProjectTree",
-    "onCommand:extension.copyFolderTree"
+    "onCommand:extension.copyFolderTree",
+    "onCommand:copyProjectTree.previewTree",
+    "onCommand:copyProjectTree.choosePreset"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -77,6 +83,16 @@
       {
         "command": "copyProjectTree.copyFolderTree",
         "title": "Copy Folder Tree Structure",
+        "category": "Copy Project Tree"
+      },
+      {
+        "command": "copyProjectTree.previewTree",
+        "title": "Preview and Filter Tree",
+        "category": "Copy Project Tree"
+      },
+      {
+        "command": "copyProjectTree.choosePreset",
+        "title": "Manage Tree Presets",
         "category": "Copy Project Tree"
       }
     ],
@@ -91,6 +107,11 @@
           "command": "copyProjectTree.copyFolderTree",
           "when": "explorerResourceIsFolder",
           "group": "navigation"
+        },
+        {
+          "command": "copyProjectTree.previewTree",
+          "when": "explorerResourceIsFolder || (explorerViewletFocus && resourceUri == null)",
+          "group": "navigation@2"
         }
       ]
     },
@@ -165,10 +186,11 @@
           "enum": [
             "plain",
             "markdown",
-            "json"
+            "json",
+            "mermaid"
           ],
           "default": "plain",
-          "description": "Output format for the tree structure. Options: plain, markdown, json."
+          "description": "Export as plain text, Markdown, JSON or a Mermaid flowchart (.mmd)."
         },
         "copyProjectTree.copyToFile": {
           "type": "boolean",
@@ -187,7 +209,21 @@
           "description": "Maximum UTF-8 bytes per export. The default is 8 MiB. Oversized trees are rejected before copying or saving."
         }
       }
-    }
+    },
+    "keybindings": [
+      {
+        "command": "copyProjectTree.copyProjectTree",
+        "key": "ctrl+k ctrl+alt+t",
+        "mac": "cmd+k cmd+alt+t",
+        "when": "!inQuickOpen"
+      },
+      {
+        "command": "copyProjectTree.previewTree",
+        "key": "ctrl+k ctrl+alt+p",
+        "mac": "cmd+k cmd+alt+p",
+        "when": "!inQuickOpen"
+      }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",
